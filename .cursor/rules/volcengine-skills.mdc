@@ -20,6 +20,7 @@ Core skills:
 
 Optional catalogued skills:
 
+- `volcengine-nlb` — `volcengine-network`; Guide NLB security group allowlists, query certificate metadata without exposing private keys, and identify NLB resources by ID.
 - `volcengine-tosutil` — `volcengine-storage`; Manage TOS buckets and objects with the tosutil command-line tool.
 - `volcengine-tls` — `volcengine-storage`; Operate Volcengine TLS log service with volclog: contract-first discover/describe/exec, log search, analysis, ingest, export, and error recovery.
 - `volcengine-tls-logcollector` — `volcengine-storage`; Design, validate, deploy, and troubleshoot TLS LogCollector collection on Linux hosts or Kubernetes through volclog.

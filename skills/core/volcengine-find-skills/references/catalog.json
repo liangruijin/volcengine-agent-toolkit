@@ -116,6 +116,30 @@
       ]
     },
     {
+      "name": "volcengine-network",
+      "display_name": "Volcengine Network",
+      "domain": "网络",
+      "domain_en": "Network",
+      "default": false,
+      "description": "Configure network load balancer access and inspect NLB resources and certificate metadata.",
+      "short_description": "Configure and troubleshoot Volcengine NLB",
+      "keywords": ["网络", "network", "nlb", "network load balancer", "网络型负载均衡"],
+      "default_prompts": [
+        "Allow only a specific client IP to access my NLB TCP listener.",
+        "Check which certificate an NLB TLS listener uses and when it expires.",
+        "Identify this load balancer resource by ID."
+      ],
+      "skills": [
+        {
+          "name": "volcengine-nlb",
+          "path": "plugins/volcengine-network/skills/volcengine-nlb",
+          "summary": "Guide NLB security group allowlists, query certificate metadata without exposing private keys, and identify NLB resources by ID.",
+          "summary_zh": "指导 NLB 安全组白名单配置、安全查询证书元数据，以及按 ID 识别 NLB 资源。",
+          "keywords": ["nlb", "网络型负载均衡", "vip", "icmp", "安全组", "白名单", "证书中心", "resource id", "资源ID", "TLS 安全策略", "tls security policy", "secp-", "tls_cipher_policy_"]
+        }
+      ]
+    },
+    {
       "name": "volcengine-storage",
       "display_name": "Volcengine Storage",
       "domain": "存储",
