@@ -1,14 +1,34 @@
 ---
 name: volcengine-nlb
 description: >-
-  火山引擎网络型负载均衡（NLB）配置和排查。用户提到 NLB 托管安全组、用户安全组、
-  指定来源 IP 才能访问 TCP 监听端口、拦截后 VIP 不通或 ICMP 探测异常，查询 TLS 监听器绑定的证书、
-  到期时间或证书中心元数据，或者想通过 nlb-、lsn-、rsp-、secp-、tls_cipher_policy_ 等 ID
-  判断资源类型、归属或确认 TLS 监听器绑定的安全策略时使用。
+  火山引擎网络型负载均衡（NLB）配置和排查。用户要判断 NLB 实例是否托管、识别创建方云服务、
+  排查后端服务器健康检查失败，或提到 NLB 托管安全组、用户安全组、TCP 来源 IP 白名单、
+  VIP 不通或 ICMP 探测异常、TLS 监听器证书与有效期，以及通过 nlb-、lsn-、rsp-、secp-、
+  tls_cipher_policy_ 等 ID 判断资源类型、归属或确认监听器绑定的安全策略时使用。
 license: MIT
 ---
 
 # 火山引擎网络型负载均衡（NLB）
+
+## 判断 NLB 实例是否托管
+
+托管 NLB 由其他火山引擎云服务创建，在 NLB 控制台仅支持查看。通过系统标签确认创建方，并到所属云服务侧管理配置。以下查询使用服务标识 `clb` 和 API 版本 `2020-04-01`。
+
+1. 调用 `DescribeNetworkLoadBalancerAttributes`，传入 `LoadBalancerId`，检查 `Result.Tags[]` 中的 `Key`。存在 `sys:<服务名>:ServiceManaged` 即可确认该 NLB 实例为托管实例，标签键中的 `<服务名>` 是创建方云服务的标识。
+2. 也可调用 `ListTagsForNLBResources`，指定 `ResourceType=nlb`、`ResourceIds.1=<NLB 实例 ID>`、`TagType=system`，在返回的 `ResourceTags[].TagKey` 中查找同一格式的标签。结果分页时继续读取 `NextToken`，直至查到该标签或查完。
+3. 若详情未显示该标签，先用系统标签查询和所属服务的创建记录核对。VKE Service 可以新建 NLB，也可以关联已有实例，单凭关联关系无法确认托管归属。`ManagedSecurityGroupId` 表示关联的托管安全组，普通 NLB 也会自动关联此类安全组。
+
+[什么是网络型负载均衡](https://docs.volcengine.com/docs/load-balancer/what-is-network-load-balancer?lang=zh) · [NLB 实例详情 API](https://docs.volcengine.com/docs/load-balancer/describe-network-load-balancer-attributes-viewing-the-details-of-nl-binstances?lang=zh) · [查询 NLB 系统标签](https://docs.volcengine.com/docs/LoadBalancer/ListTagsForNLBResources-Queryingthequalifiedtaginformation?lang=zh) · [VKE 创建和对接 NLB](https://docs.volcengine.com/docs/vke/configuring-an-nlb-service-using-annotations?lang=zh)
+
+## 排查后端服务器健康检查失败
+
+1. 在 NLB 控制台查看目标监听器的健康状态，或用 `ListenerId` 调用 `DescribeNLBListenerHealth`。有异常时记录服务器组和异常后端的 IP、端口、可用区及发生时间。`Error` 表示存在异常后端。`NoTarget` 时检查是否已添加后端，并在关闭跨可用区转发时核对可用区是否匹配。`Disabled` 时检查服务器组健康检查开关和关联实例状态。
+2. 在服务器组详情中确认健康检查协议、端口、超时、间隔和阈值，区分使用后端端口和单独指定的健康检查端口。TCP 用 `ss -lntp` 确认服务监听地址，再从网络可达的机器用 `nc -vz <后端IP> <健康检查端口>` 测试。HTTP 用 `curl` 按实际配置复现 GET 或 HEAD、Host 和路径，核对状态码及响应耗时。UDP 用 `ss -lnup` 确认监听，检查实际配置的自定义请求和响应，以及 UDP、ICMP 或 ICMPv6 报文。
+3. 后端健康检查流量来自 NLB 的 Local IP（LIP）。用 `DescribeNetworkLoadBalancerAttributes` 查看 `ZoneMappings[].Ipv4LocalAddresses` 和适用时的 `Ipv6LocalAddresses`。核对后端网卡安全组和主机防火墙是否放行相关 LIP 或子网网段、探测协议和端口。跨子网且配置了网络 ACL 时，分别检查探测和回包规则。跨 VPC、云下 IDC 或辅助网卡场景还需核对回到 LIP 的路由。
+4. 在后端按 LIP 和探测端口抓包，覆盖多个探测周期。没有收到探测时，检查入向安全策略、路由和探测目标配置。收到 TCP SYN 但没有回 SYN-ACK 时，检查监听地址、端口和主机防火墙。后端已按时回包仍判异常时，核对回程和其他 LIP 的探测结果。调整后按配置等待达到连续健康阈值，再查询后端状态。
+5. 若由 VKE 创建并托管，检查对应 Service 的健康检查 Annotation、事件和 EndpointSlice，按服务器组中实际登记的 Node 或 Pod 地址复测。需要调整探测配置时，从 VKE Service 侧更新。
+
+[查询后端健康状态](https://docs.volcengine.com/docs/load-balancer/describe-nlb-listener-health-viewing-the-back-end-server-health-status?lang=zh) · [NLB 健康检查原理](https://docs.volcengine.com/docs/LoadBalancer/Healthcheckoverview-1?lang=zh) · [健康检查异常排查指导](https://docs.volcengine.com/docs/load-balancer/health-check-exception-troubleshooting-guide-1?lang=zh) · [后端安全组和网络 ACL](https://docs.volcengine.com/docs/load-balancer/configure-security-groups-and-network-ac-lforbackend-servers?lang=zh) · [VKE NLB 健康检查配置](https://docs.volcengine.com/docs/vke/configuring-an-nlb-service-using-annotations?lang=zh)
 
 ## 配置用户安全组的 TCP 白名单
 
